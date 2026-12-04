@@ -118,3 +118,46 @@ def test_a_comparison_source_two_days_ahead_is_a_lead_and_one_day_is_not():
                                             "scan": "2026-11-09",
                                             "down": None})
     assert leads == [("INRB", "2026-11-11", 3)]
+
+
+def _listed(nums_dates):
+    return [{"sitrep": str(n), "data_date": d, "published": d} for n, d in nums_dates]
+
+
+def test_a_lead_the_listing_already_shows_is_behind_not_changed():
+    """Replays 2026-12-04: our index through 23 November (sitrep 193); INSP's
+    listing shows 194-202 (the check printed 194-199 as 24-29 November; 200-202
+    are taken here as the same one-per-day run, to 2 December); INRB-UMIE through
+    2 December, the epiforecasts scan through 29 November. Measured against the
+    index the check said CHANGED, and the daily run stopped before the fetch
+    that would have closed the gap. The listing reaches both dates, so nothing
+    is hidden and there is no lead."""
+    from check_upstream import comparison_leads, lead_reference
+    import datetime as dt
+    start = dt.date(2026, 11, 24)
+    rows = _listed([(193, "2026-11-23")]
+                   + [(194 + i, (start + dt.timedelta(i)).isoformat())
+                      for i in range(9)])
+    ref = lead_reference("2026-11-23", rows)
+    assert ref == "2026-12-02"
+    assert comparison_leads(ref, {"INRB": "2026-12-02",
+                                  "scan": "2026-11-29"}) == []
+
+
+def test_a_lead_past_the_listing_is_still_a_lead():
+    """Replays 12 November: the listing refused 179 onward (the `MVE` token
+    dropped), so it reached only 178 on 8 November, as did our index. INRB-UMIE
+    through the 11th is a lead, exactly as before."""
+    from check_upstream import comparison_leads, lead_reference
+    rows = _listed([(177, "2026-11-07"), (178, "2026-11-08")])
+    ref = lead_reference("2026-11-08", rows)
+    assert comparison_leads(ref, {"INRB": "2026-11-11"}) == [
+        ("INRB", "2026-11-11", 3)]
+
+
+def test_the_previous_epidemic_never_moves_the_reference():
+    """The listing also returns the 16th epidemic's reports, numbered from 1
+    and published before EPIDEMIC_START; they must not stand in for ours."""
+    from check_upstream import lead_reference
+    rows = [{"sitrep": "30", "data_date": "2026-12-20", "published": "2025-10-01"}]
+    assert lead_reference("2026-11-08", rows) == "2026-11-08"

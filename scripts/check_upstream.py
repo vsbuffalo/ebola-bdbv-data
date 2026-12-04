@@ -212,6 +212,27 @@ def comparison_leads(ours: str, theirs: dict[str, str | None],
     return out
 
 
+def lead_reference(ours: str, rows: list[dict]) -> str:
+    """The data date a comparison source is measured against: the later of our
+    newest held report and the newest report INSP's own listing shows.
+
+    A LEAD IS ONLY AN ALARM ABOUT WHAT THE LISTING CANNOT SEE. The check exists
+    for the 179 rename, when INSP published reports our predicate refused and a
+    comparison source was the only witness. Measured against our index alone,
+    it also fires on the ordinary state of being behind: on 2026-12-04 the
+    listing showed reports 194-202 (24 November to 2 December), every one
+    parsed and dated, and INRB-UMIE's newest date was 2 December -- but our
+    index stopped at 23 November, so the check said CHANGED, the daily run
+    stopped before the fetch that would have closed the gap, and each day it
+    stayed open the lead grew. When the listing reaches a comparison source's
+    date, INSP has hidden nothing; the reports are BEHIND, and the fetch gets
+    them."""
+    listed = [r["data_date"] for r in rows
+              if r.get("sitrep") and r.get("data_date")
+              and r.get("published", "") >= EPIDEMIC_START]
+    return max([ours, *listed], default=ours)
+
+
 def _committed(index: Path) -> tuple[set[int], dict[str, str]]:
     """Report numbers in the committed index, and each pick's filename -> URL."""
     nums, urls = set(), {}
@@ -510,11 +531,13 @@ def main() -> None:
         if r.get("pick") == "yes" and r["data_date"]), default="")
     theirs = {name: newest_date_at(url, col)
               for name, (url, col) in COMPARISON_HEADS.items()}
-    if leads := comparison_leads(ours, theirs):
+    reference = lead_reference(ours, rows)
+    if leads := comparison_leads(reference, theirs):
         verdict = CHANGED
         findings.append(
-            "a comparison source holds data we do not: "
-            + "; ".join(f"{n} through {d}, {a} data days past our {ours}"
+            "a comparison source holds data INSP's listing does not show: "
+            + "; ".join(f"{n} through {d}, {a} data days past {reference} "
+                        f"(our index through {ours})"
                         for n, d, a in leads)
             + "\n      They read the same INSP reports by other means, so INSP has "
               "published reports this check cannot see. Find where on insp.cd "
