@@ -68,6 +68,25 @@ def test_front_page_total(n, samples, positives, pct):
     # "439 nouveaux échantillons a été analysé, avec une positivité de 14,4 %":
     # no positive count printed, and none is derived from the rate.
     169,
+    # From 192 the sentence keeps its shape but the printed rate stops
+    # matching its own counts on most days. Each positive count equals the
+    # day's new confirmed cases printed just above it, so it is the samples
+    # or the rate that is wrong, and the page does not say which.
+    # "Un total de 310 nouveaux échantillons a été analysé ... ; 65 de ces
+    # échantillons se sont révélés positifs ..., soit 17,1 % de positivité":
+    # 65/310 is 21.0 %.
+    192,
+    # "514 ... ; 66 ... soit 12,4 %": 66/514 is 12.8 %.
+    194,
+    # "369 ... ; 68 ... soit 13,5 %": 68/369 is 18.4 %.
+    195,
+    # "750 ... ; 87 ... soit 10,9 %": 87/750 is 11.6 %.
+    196,
+    # "566 ... ; 78 ... soit 12,1 %": 78/566 is 13.8 %.
+    197,
+    # "514 ... ; 60 ... soit 12,4 %": 60/514 is 11.7 %. The samples and rate
+    # are exactly 194's; only the positive count is new.
+    200,
 ])
 def test_a_sentence_that_does_not_check_is_refused(n):
     got, why = F.extract(pdf(n))
