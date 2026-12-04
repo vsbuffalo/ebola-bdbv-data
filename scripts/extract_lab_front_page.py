@@ -49,6 +49,26 @@ patients in their totals ("relevés et nouveaux échantillons confondus").
 The denominator most likely widened at 178 to include repeat samples, and
 positivity computed from it is not comparable across that date. Each row
 carries `vintage` so a consumer can tell the two apart.
+
+WHERE THE PRINTED RATE DOES NOT CLOSE. From report 192 (22 November 2026) the
+sentence keeps its wording, but on about half the reports the printed
+percentage is not the positive count over the sample count:
+
+    "Un total de 369 nouveaux échantillons a été analysé dans les
+     laboratoires ayant transmis leurs données ; 68 de ces échantillons se
+     sont révélés positifs au virus Bundibugyo, soit 13,5 % de positivité."
+
+68/369 is 18,4 %. The positive count is printed a second time, as the day's
+new confirmed cases by province in the sentence before, and agrees; the
+sample count is printed once, so the page cannot say whether it or the rate
+is wrong (report 200 prints 514 samples and 12,4 %, both exactly report
+194's, beside a new positive count). Such a report publishes no row: its
+sample count is unchecked. Its status is `rate_does_not_close`, which is
+kept apart from `no_unique_licensed_count` because it says the reader found
+the sentence whole -- one sample count, one other count, one rate -- and the
+source's arithmetic failed, where the other says the reader could not tell
+which integer the positive count is, as a change of wording would cause. The
+status file quotes the sentence either way.
 """
 
 from __future__ import annotations
@@ -111,17 +131,38 @@ def read_sentence(flat: str) -> tuple[dict | None, str | None]:
         return None, "zero_samples"
     k = licensed_positives(n, ks, pct)
     if k is None:
-        return None, "no_unique_licensed_count"
+        # One count beside the samples, no larger than them, and it is not
+        # the printed share: the sentence is whole and its arithmetic is not.
+        whole = len(ks) == 1 and ks[0] <= n
+        return None, ("rate_does_not_close" if whole
+                      else "no_unique_licensed_count")
     sentence = flat[m.start():m.end() + p.end()].strip()
     return {"samples": n, "positives": k, "printed_pct": pct,
             "sentence": sentence[:300]}, None
 
 
-def extract(pdf: Path) -> tuple[dict | None, str | None]:
+def quote(flat: str) -> str:
+    """The sentence as printed, from its sample count to its percentage (or
+    for 260 characters when it prints none), for the status file: a refusal
+    that cannot be read beside its page cannot be audited."""
+    m = SAMPLES.search(flat)
+    if m is None:
+        return ""
+    window = flat[m.end():m.end() + 260]
+    p = PCT.search(window)
+    return flat[m.start():m.end() + (p.end() if p else 260)].strip()[:300]
+
+
+def highlights(pdf: Path) -> str:
+    """The front page's highlights block as one line of text."""
     text = pdftotext(pdf, "-layout", "-l", "2")
     flat = re.sub(r"\s+", " ", text)
     t = TILES.search(flat)
-    return read_sentence(flat[:t.start()] if t else flat)
+    return flat[:t.start()] if t else flat
+
+
+def extract(pdf: Path) -> tuple[dict | None, str | None]:
+    return read_sentence(highlights(pdf))
 
 
 def main() -> int:
@@ -140,13 +181,15 @@ def main() -> int:
         if not FILENAME.search(pdf.stem):
             continue
         num, date = report_key(pdf)
-        got, why = extract(pdf)
+        flat = highlights(pdf)
+        got, why = read_sentence(flat)
         if got is not None:
             vintage = "widened" if num >= WIDENED_FROM else "province_sum"
             rows.append({"sitrep": num, "date": date, **got,
                          "vintage": vintage})
         status.append({"sitrep": num, "date": date,
-                       "parsed": got is not None, "refused": why or ""})
+                       "parsed": got is not None, "refused": why or "",
+                       "sentence": "" if got is not None else quote(flat)})
 
     schema = {"sitrep": pl.Int64, "date": pl.Utf8, "samples": pl.Int64,
               "positives": pl.Int64, "printed_pct": pl.Float64,
@@ -155,14 +198,18 @@ def main() -> int:
     out.write_csv(args.out)
     st = pl.DataFrame(status, schema={"sitrep": pl.Int64, "date": pl.Utf8,
                                       "parsed": pl.Boolean,
-                                      "refused": pl.Utf8}).sort("date")
+                                      "refused": pl.Utf8,
+                                      "sentence": pl.Utf8}).sort("date")
     st.write_csv(args.out.with_name(args.out.stem + "_status.csv"))
-    n_ref = st.filter(pl.col("refused") != "").height
+    n_open = st.filter(pl.col("refused") == "rate_does_not_close").height
+    n_ref = st.filter(pl.col("refused") != "").height - n_open
     span = (f"; span {out['date'].min()} .. {out['date'].max()}"
             if out.height else "")
     print(f"{st.height} reports scanned; {out.height} print a front-page "
           f"laboratory total that checks against its own percentage; "
-          f"{n_ref} print one that does not (see the status file){span}")
+          f"{n_open} print one whose percentage is not its two counts' "
+          f"ratio, and {n_ref} one this reader could not license (both "
+          f"refused; see the status file){span}")
     return 0
 
 

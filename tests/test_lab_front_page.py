@@ -65,9 +65,6 @@ def test_front_page_total(n, samples, positives, pct):
     # sont révélés positifs ..., soit 21,4 %": 81/383 is 21.1 %, so the page's
     # own arithmetic does not close and neither count can be checked.
     165,
-    # "439 nouveaux échantillons a été analysé, avec une positivité de 14,4 %":
-    # no positive count printed, and none is derived from the rate.
-    169,
     # From 192 the sentence keeps its shape but the printed rate stops
     # matching its own counts on most days. Each positive count equals the
     # day's new confirmed cases printed just above it, so it is the samples
@@ -88,9 +85,34 @@ def test_front_page_total(n, samples, positives, pct):
     # are exactly 194's; only the positive count is new.
     200,
 ])
-def test_a_sentence_that_does_not_check_is_refused(n):
+def test_a_sentence_whose_rate_does_not_close_is_refused(n):
     got, why = F.extract(pdf(n))
+    assert got is None and why == "rate_does_not_close"
+
+
+@needs_pdfs
+def test_a_sentence_with_no_positive_count_is_refused():
+    """Sitrep 169: "439 nouveaux échantillons a été analysé, avec une
+    positivité de 14,4 %". No positive count is printed, and none is derived
+    from the rate."""
+    got, why = F.extract(pdf(169))
     assert got is None and why == "no_unique_licensed_count"
+
+
+def test_only_a_whole_sentence_is_called_a_rate_that_does_not_close():
+    """`rate_does_not_close` is what the tripwire below forgives, so it must
+    mean that the sentence was found whole: one count beside the samples and
+    no larger than them. Two counts, none, or one larger than the samples is
+    a sentence this reader does not understand."""
+    tail = "se sont révélés positifs, soit 12,4 % de positivité."
+    why = lambda body: F.read_sentence(  # noqa: E731
+        f"Un total de 514 nouveaux échantillons a été analysé {body} {tail}")
+    assert why("; 60 de ces échantillons") == (None, "rate_does_not_close")
+    assert why("; 60 sur 3 sites")[1] == "no_unique_licensed_count"
+    assert why("; plusieurs")[1] == "no_unique_licensed_count"
+    assert why("; 600 de ces échantillons")[1] == "no_unique_licensed_count"
+    got, none = why("; 64 de ces échantillons")
+    assert none is None and got["positives"] == 64
 
 
 def test_licence_refuses_ambiguity_and_accepts_truncation():
@@ -120,11 +142,24 @@ def test_the_two_printings_agree_where_the_section_was_fully_read():
 @needs_series
 def test_the_front_page_reader_has_not_gone_quiet():
     """The tripwire for the next change of wording. The sentence has been on
-    every report but two since 130, so if it is not read on at least five of
-    the last seven reports, the reader has stopped matching the page."""
+    every report but two since 130, so if it is not found whole on at least
+    five of the last seven reports, the reader has stopped matching the page.
+    A report whose sentence is whole but whose printed rate is not its two
+    counts' ratio counts as found: from 192 that is about every other report,
+    it is the source's arithmetic and not its wording, and it is refused all
+    the same."""
     st = pl.read_csv(SERIES / "lab_front_page_status.csv").sort("sitrep")
     last = st.tail(7)
-    assert last["parsed"].sum() >= 5, last
+    found = last["parsed"] | (last["refused"] == "rate_does_not_close")
+    assert found.sum() >= 5, last
+
+
+@needs_series
+def test_every_refusal_quotes_its_sentence():
+    st = pl.read_csv(SERIES / "lab_front_page_status.csv")
+    refused = st.filter(pl.col("refused").fill_null("") != "")
+    assert refused.height > 0
+    assert refused["sentence"].str.contains("nouveaux").all()
 
 
 @needs_series
