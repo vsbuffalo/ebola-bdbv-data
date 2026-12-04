@@ -38,6 +38,21 @@ same as withdrawn: the older tag stays exactly where it is.
 
 ---
 
+## `data/2026-12-02-r0` — 2026-12-04 — daily update
+
+Cut automatically by `scripts/daily_update.py`: every release gate passed (tests, verdict, export quotes, fresh-clone rebuild).
+
+**New data.** Sitreps 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, data date 2026-11-20 → 2026-12-02: 788 confirmed cases and 434 deaths nationally in windows from the previous data date.
+
+**Fixes merged since the last release** (see each pull request for what moved):
+
+- lab: a front-page laboratory sentence found whole whose printed rate is not its two counts' ratio is refused as rate_does_not_close, and the tripwire counts it as found -- from report 192 (22 November) the sentence keeps its wording but on 192, 194, 195, 196, 197 and 200, 6 of the 11 reports to 202, the printed percentage contradicts the counts beside it (195: 369 samples, 68 positives, "13,5 %" where 68/369 is 18,4 %; 200 repeats 194's 514 samples and 12,4 % beside a new positive count). The positives equal the day's new confirmed cases printed in the sentence before; the sample count is printed once, so nothing checks it and no row is published for those reports: lab_front_page_daily_national is sparse from 22 November, and the reports it carries from then are the ones whose arithmetic closes. The reason is given only where exactly one count no larger than the samples sits between the sample count and the rate; two counts, none, or one above the samples stays no_unique_licensed_count (sitrep 169), which the tripwire still counts as the reader going quiet, as it does a report with no sentence. Sitrep 165 (81/383 against a printed 21,4 %) moves to the new reason. The status file now quotes the sentence of every refusal. No released row changes: 191-202 were never released
+- check: a comparison source's lead is measured against the newest report INSP's listing shows, not only our index -- on 2026-12-04 the listing showed sitreps 194-202 (24 Nov onward, every one parsed and dated) and INRB-UMIE's newest date was 2 Dec, but the index stopped at 23 Nov, so the check said CHANGED instead of BEHIND, the daily run stopped before the fetch that would close the gap, and the lead grew each day. A lead past the listing (the 179 rename, replayed for 12 Nov) is still CHANGED
+- zones: sitrep 192 lost 41 zone-table rows to the 16 pt limit, not 43 -- it read 38 of the 79 its pages print; the count in the pitch comment and its test's docstring is corrected
+- zones: the zone-table reader reads sitreps 191-193 whole again -- three changes in the source's typesetting each lost rows, and every province on all three now closes on the row its page prints. From 191 the `A ventiler` letality cell prints `#DIV/0!` (493 deaths over 0 cases) where 190 printed `NA`; unrecognised as a not-reported mark it ended the bare-text walk above page 3's shaded Nord-Kivu box, dropping that row and Nyankunde, Rimba, Rwampara and Tchomia (Ituri 6,543 of a printed 8,052). Sitrep 192 re-sets the table with rows 15.4-16.1 pt apart and up to 22.8 pt on page 4, past the walk's 16 pt limit, now 24: 43 rows were lost, Haut-Uélé's province row among them, so its seven zones were filed under Nord-Kivu (Nord-Kivu 1,895 of 3,116, Ituri 2,478 of 8,080, Tshopo 50 of 109). Sitrep 193 wraps the heading as `Province / Zone` over `de santé`, the caption banner's side at x 79.3 puts the `de` in a cell of its own, and the table was not identified at all; `de` is now optional after `Province / Zone`. The zone table of every report to 190 reads byte-identically, at limits of 16, 20, 24 and 30 pt alike. No released row changes: 191-193 were never released
+
+---
+
 ## `data/2026-11-20-r4` — 2026-11-23 — daily update
 
 Cut automatically by `scripts/daily_update.py`: every release gate passed (tests, verdict, export quotes, fresh-clone rebuild).
