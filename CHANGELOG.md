@@ -38,6 +38,16 @@ same as withdrawn: the older tag stays exactly where it is.
 
 ---
 
+## `data/2026-12-04-r0` — 2026-12-05 — daily update
+
+Cut automatically by `scripts/daily_update.py`: every release gate passed (tests, verdict, export quotes, fresh-clone rebuild).
+
+**New data.** Sitreps 203, 204, data date 2026-12-02 → 2026-12-04: 118 confirmed cases and 80 deaths nationally in windows from the previous data date.
+
+**Not breaking.** No code, register or schema changed.
+
+---
+
 ## `data/2026-12-02-r0` — 2026-12-04 — daily update
 
 Cut automatically by `scripts/daily_update.py`: every release gate passed (tests, verdict, export quotes, fresh-clone rebuild).
