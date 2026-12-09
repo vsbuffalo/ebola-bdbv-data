@@ -4207,15 +4207,21 @@ def test_the_absconder_series_is_thin_and_the_figure_must_not_join_it():
     29 once the care reader read sitrep 078's Nord-Kivu bullet: "47
     admissions du jour et 40 sorties (4 décès, 33 non-cas, 2 guéris et 1
     évadé), pour 196 patients en isolement en fin de journée", an exit
-    decomposition that closes (4 + 33 + 2 + 1 = 40)."""
+    decomposition that closes (4 + 33 + 2 + 1 = 40).
+
+    30 as of the 2026-12-09 archive: sitrep 207's Haut-Uélé bullet ends its
+    clinical-support sentence "... 0 sans alimentation et 0 évadés signalés."
+    -- a fifth printed zero, the first time that bullet has printed an
+    absconder figure, and consistent with its own exit list ("6 sorties (4
+    guéris et 2 non-cas)") having no room for one."""
     import plot_figures as P
     care, banner = _built()
     last = P.census_agreement(care, banner)["tile_confirmed_last"]
     a = P.absconder_coverage(care, last)
-    assert a["n"] == 29
-    assert a["n_after"] == 9
+    assert a["n"] == 30
+    assert a["n_after"] == 10
     assert a["n_national"] == 14
-    assert a["n_zero"] == 4
+    assert a["n_zero"] == 5
 
 
 @needs_build
