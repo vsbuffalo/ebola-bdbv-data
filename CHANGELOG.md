@@ -38,6 +38,18 @@ same as withdrawn: the older tag stays exactly where it is.
 
 ---
 
+## `data/2026-12-07-r0` — 2026-12-09 — daily update
+
+Cut automatically by `scripts/daily_update.py`: every release gate passed (tests, verdict, export quotes, fresh-clone rebuild).
+
+**New data.** Sitreps 207, data date 2026-12-06 → 2026-12-07: 48 confirmed cases and 32 deaths nationally in windows from the previous data date.
+
+**Fixes merged since the last release** (see each pull request for what moved):
+
+- lab: the laboratory section is found by its numbered heading, not the first mention of the word -- sitrep 207 names the pillar on page 2 ("des piliers (notamment Laboratoire) en application des recommandations du SGI"), 7,000 characters before "2.3. Laboratoire", and its province paragraphs fell outside the section. The bare word remains the fallback. lab_prose.csv and its status file rebuild byte-identically over all 199 reports: 207's paragraphs are refused for their per-stratum positivities either way, so no row changes
+
+---
+
 ## `data/2026-12-06-r0` — 2026-12-08 — daily update
 
 Cut automatically by `scripts/daily_update.py`: every release gate passed (tests, verdict, export quotes, fresh-clone rebuild).
