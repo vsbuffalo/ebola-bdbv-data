@@ -1237,6 +1237,24 @@ def test_lab_prose_fallback_rejects_positives_exceeding_samples():
     assert why == "positives_exceed_samples"
 
 
+@needs_pdfs
+def test_the_laboratory_section_is_found_by_its_heading_not_a_mention():
+    """Sitrep 207 names the pillar on page 2 -- "suivi ... des piliers
+    (notamment Laboratoire) en application des recommandations du SGI" --
+    7,000 characters before "2.3. Laboratoire 2.3.1. Principales actions".
+    The section must start at the heading, and the province paragraphs
+    after it ("Nord-Kivu : 181 échantillons reçus et 181 analysés") must
+    fall inside it."""
+    import re
+    import extract_lab_prose as L
+    from lib.pdftext import pdftotext
+    flat = re.sub(r"\s+", " ", pdftotext(pdf(207), "-layout"))
+    lo, hi = L.lab_section(flat)
+    assert flat[lo:lo + 40].startswith("2.3. Laboratoire 2.3.1.")
+    nk = flat.index("Nord-Kivu : 181 échantillons reçus")
+    assert lo < nk < hi
+
+
 def test_lab_prose_dedupe_prefers_a_validated_row_over_a_fallback_guess():
     """The real archive never states one province twice with one reading
     backed by a printed rate and the other not, so this policy is otherwise
