@@ -115,6 +115,30 @@ def test_a_run_on_province_is_not_filed_under_the_one_before():
 
 
 @needs_pdfs
+def test_207_a_printed_zero_absconders_and_a_death_outside_the_exit_list():
+    """"6 sorties (4 guéris et 2 non-cas), 1 décès du jour (confirmé, CTE
+    Isiro) ; ... avec 5 mouvements d'ambulance (4 ZS Watsa, 1 ZS Wamba, 0
+    sans alimentation et 0 évadés signalés." (Haut-Uélé, sitrep 207).
+
+    The "0 évadés signalés" is the day's absconder count, a printed zero, and
+    is kept. The death is printed outside a parenthesis that already sums to
+    the exits -- sitreps 204 and 205 put it inside ("21 sorties (6 guéris, 14
+    non-cas et 1 décès)") -- so the page does not say whether the six include
+    it. The four-way exit identity fails (4 + 2 + 0 + 1 = 7, not 6), and the
+    exit columns stay unlicensed rather than one being dropped to make it
+    close; the census, which closes on its own split, is unaffected."""
+    hu = care(207)["Haut-Uélé"]
+    assert hu["exits_absconded"] == 0
+    assert (hu["exits"], hu["exits_recovered"], hu["exits_noncase"],
+            hu["exits_deaths"]) == (6, 4, 2, 1)
+    assert "exits_split=fail" in hu["checks"]
+    assert not hu["licensed"]
+    assert (hu["census"], hu["census_confirmed"], hu["census_suspect"]) == \
+        (21, 13, 8)
+    assert hu["census_licensed"]
+
+
+@needs_pdfs
 def test_a_meals_share_is_not_a_bed_count():
     """"97 % (359/372) des patients ont reçu des repas chauds" (Ituri,
     sitrep 186) read as 372 beds."""

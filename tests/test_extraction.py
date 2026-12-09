@@ -1237,6 +1237,24 @@ def test_lab_prose_fallback_rejects_positives_exceeding_samples():
     assert why == "positives_exceed_samples"
 
 
+@needs_pdfs
+def test_the_laboratory_section_is_found_by_its_heading_not_a_mention():
+    """Sitrep 207 names the pillar on page 2 -- "suivi ... des piliers
+    (notamment Laboratoire) en application des recommandations du SGI" --
+    7,000 characters before "2.3. Laboratoire 2.3.1. Principales actions".
+    The section must start at the heading, and the province paragraphs
+    after it ("Nord-Kivu : 181 échantillons reçus et 181 analysés") must
+    fall inside it."""
+    import re
+    import extract_lab_prose as L
+    from lib.pdftext import pdftotext
+    flat = re.sub(r"\s+", " ", pdftotext(pdf(207), "-layout"))
+    lo, hi = L.lab_section(flat)
+    assert flat[lo:lo + 40].startswith("2.3. Laboratoire 2.3.1.")
+    nk = flat.index("Nord-Kivu : 181 échantillons reçus")
+    assert lo < nk < hi
+
+
 def test_lab_prose_dedupe_prefers_a_validated_row_over_a_fallback_guess():
     """The real archive never states one province twice with one reading
     backed by a printed rate and the other not, so this policy is otherwise
@@ -4207,15 +4225,21 @@ def test_the_absconder_series_is_thin_and_the_figure_must_not_join_it():
     29 once the care reader read sitrep 078's Nord-Kivu bullet: "47
     admissions du jour et 40 sorties (4 décès, 33 non-cas, 2 guéris et 1
     évadé), pour 196 patients en isolement en fin de journée", an exit
-    decomposition that closes (4 + 33 + 2 + 1 = 40)."""
+    decomposition that closes (4 + 33 + 2 + 1 = 40).
+
+    30 as of the 2026-12-09 archive: sitrep 207's Haut-Uélé bullet ends its
+    clinical-support sentence "... 0 sans alimentation et 0 évadés signalés."
+    -- a fifth printed zero, the first time that bullet has printed an
+    absconder figure, and consistent with its own exit list ("6 sorties (4
+    guéris et 2 non-cas)") having no room for one."""
     import plot_figures as P
     care, banner = _built()
     last = P.census_agreement(care, banner)["tile_confirmed_last"]
     a = P.absconder_coverage(care, last)
-    assert a["n"] == 29
-    assert a["n_after"] == 9
+    assert a["n"] == 30
+    assert a["n_after"] == 10
     assert a["n_national"] == 14
-    assert a["n_zero"] == 4
+    assert a["n_zero"] == 5
 
 
 @needs_build

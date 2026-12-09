@@ -194,6 +194,30 @@ def noun_adjacent_pair(text: str) -> tuple[tuple[int, int] | None, str]:
     return (n, k), "ok"
 
 
+def lab_section(flat: str) -> tuple[int, int]:
+    """The character span of the laboratory section in a report's flattened
+    text, or (-1, -1) where none is found.
+
+    Found by its heading, not by the word. Sitrep 207 names the pillar in a
+    coordination bullet on page 2 -- "suivi ... des piliers (notamment
+    Laboratoire) en application des recommandations du SGI" -- and the first
+    bare mention put the section 7,000 characters early, so none of its
+    province paragraphs counted as inside it. A numbered heading ("2.3.
+    Laboratoire") or the word followed by its numbered subsection
+    ("Laboratoire 2.2.2. Principales actions", sitrep 178) is preferred; the
+    bare word remains the fallback for vintages printing neither."""
+    mlab = (re.search(r"\d+(?:\.\d+)*\.?\s*Laboratoire\b"
+                      r"|Laboratoire\s+\d+(?:\.\d+)+\.?\s+Principales", flat)
+            or re.search(r"(?:\d[\d.]*\.?\s*)?Laboratoire\b", flat))
+    if not mlab:
+        return -1, -1
+    lo = mlab.start()
+    mnext = re.search(r"Pr[ée]vention\s+et\s+Contr[ôo]le|PCI\b"
+                      r"|Points?\s+d.[Ee]ntr[ée]e|Vaccination"
+                      r"|Communication|Prise\s+en\s+charge", flat[lo:])
+    return lo, lo + (mnext.start() if mnext else 2500)
+
+
 def extract(pdf: Path) -> tuple[list[dict], list[dict]]:
     text = pdftotext(pdf, "-layout")
     flat = re.sub(r"\s+", " ", text)
@@ -216,15 +240,7 @@ def extract(pdf: Path) -> tuple[list[dict], list[dict]]:
     # cases (sitrep 020: 18 = 18; sitrep 070: 51 = 51). Segments inside the
     # section therefore default to flow, with a stock marker still
     # overriding; segments elsewhere in the document keep the strict rule.
-    lab_lo, lab_hi = -1, -1
-    mlab = re.search(r"(?:\d[\d.]*\.?\s*)?Laboratoire\b", flat)
-    if mlab:
-        lab_lo = mlab.start()
-        mnext = re.search(r"Pr[ée]vention\s+et\s+Contr[ôo]le|PCI\b"
-                          r"|Points?\s+d.[Ee]ntr[ée]e|Vaccination"
-                          r"|Communication|Prise\s+en\s+charge",
-                          flat[lab_lo:])
-        lab_hi = lab_lo + (mnext.start() if mnext else 2500)
+    lab_lo, lab_hi = lab_section(flat)
     mentions = [m for m in PROV_RE.finditer(flat)]
     for idx, m in enumerate(mentions):
         end = mentions[idx + 1].start() if idx + 1 < len(mentions) \
