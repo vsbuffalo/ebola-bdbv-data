@@ -1138,25 +1138,54 @@ def _merge_meeting(tabs: list[tuple[Table, bool]]) -> list[tuple[Table, bool]]:
 
     Only where unruled lines were taken into at least one of the two: two fully
     ruled tables that happen to share edges stay exactly as the rules drew them.
+
+    The same columns, not the same number of edges. A caption banner laid
+    against the heading joins the heading's component and gives the table an
+    edge its rows never use (`_band_edges`). On sitrep 208 the banner's right
+    side, at x=546.8, is a tenth edge on the page-2 table, whose rows end at
+    x=477.1. The last three rows of that page -- `Nord-Kivu 3716 2116`,
+    `Beni 1279 836`, `Biena 34 14` -- are drawn as a ruled block of nine edges
+    directly beneath the bare-text rows, every one of them an edge of the
+    table above. Ten edges are not nine, the block stayed a table of its own,
+    nothing chained it, and Nord-Kivu's sixteen other zones were summed
+    under Ituri: 10,894 against a printed 8,491.
+
+    So the test is that one table's edges are a contiguous run of the
+    other's. The merged table keeps the wider set, and the narrower one's
+    cells move by the offset of the run, so each stays in the column it was
+    printed in. Two tables with equal edges are the run at offset zero.
     """
     out: list[tuple[Table, bool]] = []
     for t, grew in sorted(tabs, key=lambda p: (p[0].ys[0], p[0].xs[0])):
         if out:
             prev, pgrew = out[-1]
-            if ((grew or pgrew) and len(prev.xs) == len(t.xs)
-                    and all(abs(a - b) <= SNAP_X for a, b in zip(prev.xs, t.xs))
-                    and -SNAP_Y <= t.ys[0] - prev.ys[-1] <= UNRULED_PITCH):
+            wide, narrow = ((prev, t) if len(prev.xs) >= len(t.xs) else (t, prev))
+            k = (_run_offset(wide.xs, narrow.xs)
+                 if ((grew or pgrew)
+                     and -SNAP_Y <= t.ys[0] - prev.ys[-1] <= UNRULED_PITCH)
+                 else None)
+            if k is not None:
                 # The band between them, if any, is a row with no ink.
                 ys = (prev.ys + t.ys[1:] if abs(t.ys[0] - prev.ys[-1]) <= SNAP_Y
                       else prev.ys + t.ys)
                 n = len(ys) - len(t.ys)
-                cells = dict(prev.cells)
-                cells.update({(i + n, j): v for (i, j), v in t.cells.items()})
-                out[-1] = (Table(prev.page, prev.xs, ys, cells,
+                kp, kt = (0, k) if wide is prev else (k, 0)
+                cells = {(i, j + kp): v for (i, j), v in prev.cells.items()}
+                cells.update({(i + n, j + kt): v for (i, j), v in t.cells.items()})
+                out[-1] = (Table(prev.page, wide.xs, ys, cells,
                                  rules=prev.rules + t.rules), True)
                 continue
         out.append((t, grew))
     return out
+
+
+def _run_offset(wide: tuple[float, ...], narrow: tuple[float, ...]) -> int | None:
+    """Where `narrow`'s column edges sit as a contiguous run of `wide`'s, as
+    the index of the first; None if they are not such a run."""
+    for k in range(len(wide) - len(narrow) + 1):
+        if all(abs(a - b) <= SNAP_X for a, b in zip(wide[k:], narrow)):
+            return k
+    return None
 
 
 #: How far two words' tops may differ and still be on one printed line. Lines
