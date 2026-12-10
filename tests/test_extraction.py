@@ -1032,6 +1032,43 @@ def test_sitrep_192_taller_rows_are_still_one_table():
     assert sum(r["cum_cases"] for r in rows if r["level"] == "province") == 11886
 
 
+@needs_pdfs
+def test_sitrep_208_a_ruled_block_under_the_bare_rows_is_the_same_table():
+    """Sitrep 208 ends page 2 with three rows drawn as a ruled block --
+    `Nord-Kivu 3716 2116 56,9% 38 12 8 20`, `Beni 1279 836 65,4% 13 3 1 4`,
+    `Biena 34 14 41,2% 0` -- directly under the bare-text rows that end at
+    `A ventiler`. The caption banner gives the table above a tenth column
+    edge (x=546.8) that the block does not draw, so the two were not joined
+    and the block was dropped: Nord-Kivu's province row and two of its zones
+    were lost, its other sixteen zones were summed under Ituri (10,894
+    against a printed 8,491), and seven provinces summed to 9,240 of the
+    national 12,956. Every province now closes on the row the page prints,
+    in the cumulative columns and in the day's."""
+    rows, status = E.extract(pdf(208))
+    assert status == "ok"
+    prov = _by_province(rows)
+    printed = {"Ituri": (8491, 4032, 28, 9), "Nord-Kivu": (3716, 2116, 38, 20),
+               "Haut-Uélé": (601, 252, 2, 0), "Tshopo": (120, 38, 0, 0)}
+    for name, (cases, deaths, new, died) in printed.items():
+        head, parts = prov[name]
+        assert (head["cum_cases"], head["cum_deaths"], head["new_cases"],
+                head["deaths_total"]) == (cases, deaths, new, died), name
+        assert sum(r["cum_cases"] or 0 for r in parts) == cases, name
+        assert sum(r["cum_deaths"] or 0 for r in parts) == deaths, name
+        assert sum(r["new_cases"] or 0 for r in parts) == new, name
+        assert sum(r["deaths_total"] or 0 for r in parts) == died, name
+    nk = {r["zone_reported"]: r for r in prov["Nord-Kivu"][1]}
+    assert len(nk) == 18
+    assert (nk["Beni"]["cum_cases"], nk["Beni"]["cum_deaths"], nk["Beni"]["new_cases"],
+            nk["Beni"]["deaths_community"], nk["Beni"]["deaths_treatment_centre"],
+            nk["Beni"]["deaths_total"]) == (1279, 836, 13, 3, 1, 4)
+    assert (nk["Biena"]["cum_cases"], nk["Biena"]["cum_deaths"]) == (34, 14)
+    assert "Butembo" not in {r["zone_reported"] for r in prov["Ituri"][1]}
+    total = next(r for r in rows if r["level"] == "national")
+    assert (total["cum_cases"], total["cum_deaths"]) == (12956, 6445)
+    assert sum(r["cum_cases"] for r in rows if r["level"] == "province") == 12956
+
+
 def test_zone_table_identified_when_its_label_heading_is_split():
     """Sitrep 193 wraps the label heading as `Province / Zone` over `de
     santé`, and the caption banner's left side (x 79.3) puts the wrapped `de`
@@ -1355,6 +1392,82 @@ def test_lab_prose_the_living_dead_split_is_not_a_pair():
     assert by(167)["Ituri"] == (230, 40)
     assert by(105)["Haut-Uélé"] == (11, 11)
     assert "Haut-Uélé" not in by(162)
+
+
+@needs_pdfs
+@pytest.mark.parametrize("n, province", [
+    (191, "Haut-Uélé"),     # "Sur 13 laboratoires, 3 sont opérationnels (23,1 %)"
+    (192, "Haut-Uélé"),     # the same clause
+    (199, "Haut-Uélé"),     # "sur 3 laboratoires fonctionnels sur 13 (taux de couverture de 23,0 %)"
+    (208, "Haut-Uélé"),     # "avec une complétude de 3/13 ZS (23,0 %)"
+    (209, "Haut-Uélé"),     # "3/13 laboratoires (23,1 %)"
+    (204, "Tshopo"),        # "2 prélèvements réalisés parmi les 19 suspects validés (11 %)"
+    (190, "Nord-Kivu"),     # "analysés le 20/11/2026 (... 37 reprélèvements ... 30 %"
+])
+def test_lab_prose_a_ratio_that_is_not_a_positivity_licenses_nothing(n, province):
+    """The percentage licence accepts any pair of integers reproducing a
+    printed percentage, and from sitrep 190 the laboratory paragraphs print
+    percentages that are not positivities. Haut-Uélé states the share of its
+    laboratories that reported, and 3 of 13 was published as 3 positives out
+    of 13 samples on five reports -- on 199 beside the page's own "9
+    échantillons analysés ... et 0 échantillon positif". Sitrep 204's Tshopo
+    states the share of suspects sampled, read as 2 positives of 19. Sitrep
+    190's Nord-Kivu prints a date, whose month over the 37 re-samplings
+    reproduced the 30 % printed for a different stratum. None of these
+    sentences prints a positivity with the two counts behind it, so each is
+    refused; none yields a row."""
+    import extract_lab_prose as L
+    got, _ = L.extract(pdf(n))
+    assert province not in {r["province"] for r in got}
+
+
+@needs_pdfs
+def test_lab_prose_sitrep_195_ituri_is_not_its_laboratory_count():
+    """Sitrep 195's Ituri opens "13 laboratoires sur 15 ont fonctionné (86,7
+    %)" and was published as 13 positives out of 15 samples. The sentence's
+    own testing figures -- "107 échantillons ont été testés, dont 15 positifs
+    (soit 14,0 %)" -- lie past the segment's length and are not read, so the
+    province has no row for that report, which is a gap and not a wrong
+    number."""
+    import extract_lab_prose as L
+    got, _ = L.extract(pdf(195))
+    assert (15, 13) not in {(r["samples"], r["positives"]) for r in got}
+
+
+@needs_pdfs
+def test_lab_prose_sitrep_198_ituri_reads_past_its_laboratory_count():
+    """Sitrep 198's Ituri prints "15 laboratoires sur 15 fonctionnels (100 %)
+    dont 225 échantillons reçus et testés, avec une positivité globale de
+    17,9 % pour les nouveaux échantillons (84 testés, 15 positifs)". The
+    laboratory count offered a second pair for a second percentage and the
+    sentence was refused as ambiguous; without it the one pair left is the
+    one the page pairs with its rate, 15 of 84."""
+    import extract_lab_prose as L
+    got, _ = L.extract(pdf(198))
+    by = {r["province"]: (r["samples"], r["positives"], r["printed_pct"]) for r in got}
+    assert by["Ituri"] == (84, 15, 17.9)
+
+
+def test_clauses_that_are_not_counts_leave_the_pool():
+    """Each clause is removed with its percentage, and a sentence about
+    laboratories that prints samples is untouched."""
+    import extract_lab_prose as L
+
+    def pool(s: str) -> str:
+        for clause in L.NOT_COUNTS:
+            s = clause.sub(" ", s)
+        return s
+    for s in ("Sur 13 laboratoires, 3 sont opérationnels (23,1 %)",
+              "13 laboratoires sur 15 ont fonctionné (86,7 %)",
+              "sur 3 laboratoires fonctionnels sur 13 (taux de couverture de 23,0 %)",
+              "avec une complétude de 3/13 ZS (23,0 %)",
+              "3/13 laboratoires (23,1 %)",
+              "2 prélèvements réalisés parmi les 19 suspects validés (11 %)",
+              "le 20/11/2026"):
+        assert not re.search(r"\d", pool(s)), s
+    keep = ("les laboratoires de Beni et de Butembo ont analysé 208 nouveaux "
+            "échantillons (positivité : 12,0 %)")
+    assert pool(keep) == keep
 
 
 @needs_lab_prose_build
@@ -4014,6 +4127,33 @@ def test_care_survivors_in_follow_up_are_not_the_days_recoveries():
 
 
 @needs_pdfs
+def test_care_cumulative_recoveries_never_enter_the_daily_column():
+    """Sitrep 208's Haut-Uélé bullet prints "25 patients aux lits (9
+    confirmés, 16 suspects), 8 nouvelles admissions, 2 sorties, 2 décès du
+    jour, 286 guéris cumulés": the outbreak's recoveries, with the number
+    before the word. Read as the day's it put 286 recoveries against 2 exits
+    in `care_exits_recovered_haut_uele`. The day's figures beside it are
+    still read, and so is the printed "0 évadés signalés".
+
+    The same idiom on two other reports. Sitrep 181's Ituri prints "89
+    nouvelles admissions, 683 guéris cumulés et 8 décès (dont 4 confirmés)",
+    and 683 was published as that day's recoveries. Sitrep 209's Tshopo
+    opens "61 guéris cumulés" and gives the day's later -- "3 sorties (2
+    guéris, 1 non-cas)" -- and the cumulative was taken in its place."""
+    hu = _care(208)["Haut-Uélé"]
+    assert hu["exits_recovered"] is None
+    assert (hu["admissions"], hu["exits"], hu["exits_deaths"]) == (8, 2, 2)
+    assert (hu["census"], hu["census_confirmed"], hu["census_suspect"]) == (25, 9, 16)
+    assert hu["exits_absconded"] == 0
+    itu = _care(181)["Ituri"]
+    assert itu["exits_recovered"] is None
+    assert itu["admissions"] == 89
+    tsh = _care(209)["Tshopo"]
+    assert (tsh["exits"], tsh["exits_recovered"], tsh["exits_noncase"]) == (3, 2, 1)
+    assert "recovered_le_exits=pass" in tsh["checks"]
+
+
+@needs_pdfs
 def test_care_sitrep_158_keeps_ituri_and_nord_kivu_apart():
     """Sitrep 158 draws the glyphs of four care bullets as one block, which
     reading order puts inside Ituri's bullet -- "Ainsi, 431 patients • • • •
@@ -4231,15 +4371,22 @@ def test_the_absconder_series_is_thin_and_the_figure_must_not_join_it():
     clinical-support sentence "... 0 sans alimentation et 0 évadés signalés."
     -- a fifth printed zero, the first time that bullet has printed an
     absconder figure, and consistent with its own exit list ("6 sorties (4
-    guéris et 2 non-cas)") having no room for one."""
+    guéris et 2 non-cas)") having no room for one.
+
+    32 as of the 2026-12-10 archive: the same bullet prints the zero on both
+    new reports -- sitrep 208 "0 mouvement d'ambulance et 0 évadés signalés",
+    sitrep 209 "0 sans alimentation, 0 évadé" beside an exit list that closes
+    without one ("9 sorties (2 guéris, 6 non-cas et 1 décès confirmé au CTE
+    de Durba)"). Seven printed zeros, twelve rows after the tile's confirmed
+    half stops; the whole-response count is unchanged."""
     import plot_figures as P
     care, banner = _built()
     last = P.census_agreement(care, banner)["tile_confirmed_last"]
     a = P.absconder_coverage(care, last)
-    assert a["n"] == 30
-    assert a["n_after"] == 10
+    assert a["n"] == 32
+    assert a["n_after"] == 12
     assert a["n_national"] == 14
-    assert a["n_zero"] == 5
+    assert a["n_zero"] == 7
 
 
 @needs_build
