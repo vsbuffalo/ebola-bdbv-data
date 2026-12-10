@@ -101,6 +101,39 @@ DEATH_SPLIT = re.compile(
 # neither part is ever a sample count, so it leaves the pool too.
 ALIVE_DEAD = re.compile(
     r"\(\s*\d+\s+vivants?\s+et\s+\d+\s+d[ée]c[èe]s?\s*\)", re.I)
+# A share of laboratories is a ratio too, and it is not a positivity. From
+# sitrep 191 the Haut-Uélé paragraph opens with how many of its laboratories
+# reported -- "Sur 13 laboratoires, 3 sont opérationnels (23,1 %)" -- and the
+# pair (3, 13) reproduces that percentage exactly, so it was licensed as 3
+# positives out of 13 samples: on 191, 192, 199 ("9 échantillons analysés ...
+# sur 3 laboratoires fonctionnels sur 13 (taux de couverture de 23,0 %) et 0
+# échantillon positif"), 208 ("complétude de 3/13 ZS (23,0 %)") and 209
+# ("3/13 laboratoires (23,1 %)"), and as 13 positives out of 15 on sitrep
+# 195's Ituri ("13 laboratoires sur 15 ont fonctionné (86,7 %)", where the
+# same sentence prints 107 tested and 15 positive). The clause counts
+# laboratories or health zones, never samples, so it leaves the pool with
+# its percentage, as the death split does.
+LAB_COVERAGE = re.compile(
+    r"(?:sur\s+)?\d+\s+laboratoires?[^.;()\d]{0,40}\d+[^.;()\d]{0,30}"
+    r"(?:\([^()]*%\s*\))?"
+    r"|\d+\s*/\s*\d+\s+(?:laboratoires?|ZS|zones?\s+de\s+sant[ée])\s*"
+    r"(?:\([^()]*%\s*\))?", re.I)
+# So is the share of suspects sampled. Sitrep 204's Tshopo prints "seulement
+# 2 prélèvements réalisés parmi les 19 suspects validés (11 %)": two samples
+# taken from nineteen people, which was licensed as 2 positives out of 19
+# samples. A count of suspects is a count of people.
+SUSPECTS_SAMPLED = re.compile(
+    r"\d+\s+pr[ée]l[èe]vements?\s+r[ée]alis[ée]s?\s+parmi\s+(?:les\s+)?\d+\s+"
+    r"suspects?[^.;()\d]{0,30}(?:\([^()]*%\s*\))?", re.I)
+# And a date is not a count. Sitrep 190's Nord-Kivu prints "208 échantillons
+# reçus et analysés le 20/11/2026 (128 nouveaux avec une positivité de 4 %, 37
+# reprélèvements avec 35 % de positivité, et 43 décès avec 30 % de
+# positivité)": the month, 11, over the 37 re-samplings is 29.7 %, which
+# reproduced the printed 30 % and was licensed as 11 positives of 37 samples.
+DATE = re.compile(r"(?<!\d)\d{1,2}\s*/\s*\d{1,2}\s*/\s*20\d\d(?!\d)")
+#: Clauses whose integers are never a sample or a positive count, removed
+#: before a pair is sought. The stored sentence stays whole.
+NOT_COUNTS = (DEATH_SPLIT, ALIVE_DEAD, LAB_COVERAGE, SUSPECTS_SAMPLED, DATE)
 FLOW_WORD = re.compile(r"nouveaux?|nouvelles?|derni[èe]res?\s+24|du\s+jour", re.I)
 #: Up to three integer digits, and never the tail of a longer number: with
 #: two, "100 %" matched as "00" and was read as a printed positivity of 0.
@@ -258,9 +291,11 @@ def extract(pdf: Path) -> tuple[list[dict], list[dict]]:
         if not LAB_WORD.search(seg):
             continue
         prov = _norm_prov(m.group(1))
-        # Harvest from the segment with death-split clauses removed; the
-        # stored sentence stays whole so the refusal is auditable.
-        pool = ALIVE_DEAD.sub(" ", DEATH_SPLIT.sub(" ", seg))
+        # Harvest from the segment with the clauses that are not counts
+        # removed; the stored sentence stays whole so the refusal is auditable.
+        pool = seg
+        for clause in NOT_COUNTS:
+            pool = clause.sub(" ", pool)
         pcts = [float(p.replace(",", ".")) for p in PCT.findall(pool)]
         ints = [int(x) for x in INT.findall(pool)]
         # Flow-ness may be stated once for the whole passage ("Au cours des

@@ -360,6 +360,15 @@ _TH = "[    ]"
 #: interpolated, and a bare `{NUM}` cannot split the pattern it sits in.
 NUM = rf"(?:\d{{1,3}}(?:{_TH}\d{{3}})+|\d+)"
 
+#: The recoveries are the idiom that puts its number before the word. Sitrep
+#: 208's Haut-Uélé bullet prints "8 nouvelles admissions, 2 sorties, 2 décès
+#: du jour, 286 guéris cumulés et un taux global d'occupation des lits de
+#: 14 %". The tail excision (`STOCK_TAIL`) starts at "cumulés" and leaves
+#: "286 guéris" standing as the day's: 286 recoveries against 2 exits. The
+#: count and its noun leave the pool first; the word stays, so the tail is
+#: excised exactly as before.
+RECOVERED_CUMUL = re.compile(rf"{NUM}\s+gu[ée]ris?\s+(?=cumul)", re.I)
+
 
 def _int(s: str) -> int:
     return int(re.sub(r"\D", "", s))
@@ -437,6 +446,7 @@ def pool(seg: str) -> str:
     p = CUMUL_PAREN.sub(" ", p)
     p = MORTALITY_CLAUSE.sub(" ", p)
     p = TREATMENT_CLAUSE.sub(" ", p)
+    p = RECOVERED_CUMUL.sub(" ", p)
     p = STOCK_TAIL.sub(" ", p)
     p = WORD_THEN_DIGITS.sub(lambda m: " " + m.group(1) + " ", p)
     return WORD_RE.sub(lambda m: str(WORDS[m.group(1).lower()]), p)
